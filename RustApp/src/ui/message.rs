@@ -1,10 +1,9 @@
 use super::app::AudioDevice;
-#[cfg(not(target_os = "linux"))]
 use super::tray::SystemTrayMsg;
 use crate::{
     config::{
         AppTheme, AudioFormat, ChannelCount, ConnectionMode, DenoiseKind, NetworkAdapter,
-        SampleRate,
+        SampleRate, VoicePreset,
     },
     streamer::StreamerMsg,
 };
@@ -27,7 +26,6 @@ pub enum AppMsg {
     ShowWindow,
     Menu(MenuMsg),
     LinkClicked(String),
-    #[cfg(not(target_os = "linux"))]
     SystemTray(SystemTrayMsg),
     Exit,
 }
@@ -55,6 +53,9 @@ pub enum ConfigMsg {
     Amplify(bool),
     AmplifyValue(f32),
     ToggleAboutWindow,
+    ShowVisualizer(bool),
+    VoicePreset(VoicePreset),
+    AudioFeedback(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]

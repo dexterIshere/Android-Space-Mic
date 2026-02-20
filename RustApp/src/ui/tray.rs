@@ -1,14 +1,9 @@
-use cosmic::iced::{futures::Stream, stream};
-use futures::SinkExt;
 use std::sync::Arc;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::mpsc;
+use cosmic::iced::{futures::Stream, stream};
+use ksni::blocking::TrayMethods;
 
-use tray_icon::{
-    TrayIcon, TrayIconBuilder, TrayIconEvent,
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
-};
-
-use crate::{fl, tray_icon};
+use crate::fl;
 
 #[derive(Debug, Clone)]
 pub enum SystemTrayMsg {
@@ -20,84 +15,95 @@ pub enum SystemTrayMsg {
 
 #[derive(Clone)]
 pub struct SystemTrayStream {
-    receiver: Arc<Mutex<mpsc::UnboundedReceiver<SystemTrayMsg>>>,
+    receiver: Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<SystemTrayMsg>>>,
 }
 
 pub struct SystemTray {
-    tray_icon: TrayIcon,
-    item_connect: MenuItem,
-    item_disconnect: MenuItem,
+    handle: ksni::blocking::Handle<AndroidMicTray>,
+}
+
+struct AndroidMicTray {
+    sender: mpsc::UnboundedSender<SystemTrayMsg>,
+    status: String,
+    connected: bool,
+}
+
+impl ksni::Tray for AndroidMicTray {
+    fn id(&self) -> String {
+        "androidmic".to_string()
+    }
+
+    fn icon_name(&self) -> String {
+        "audio-input-microphone".to_string()
+    }
+
+    fn title(&self) -> String {
+        format!("AndroidMic - {}", self.status)
+    }
+
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        vec![
+            ksni::MenuItem::Standard(ksni::menu::StandardItem {
+                label: fl!("tray_show_window"),
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(SystemTrayMsg::Show);
+                }),
+                ..Default::default()
+            }),
+            ksni::MenuItem::Separator,
+            ksni::MenuItem::Standard(ksni::menu::StandardItem {
+                label: fl!("tray_connect"),
+                enabled: !self.connected,
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(SystemTrayMsg::Connect);
+                }),
+                ..Default::default()
+            }),
+            ksni::MenuItem::Standard(ksni::menu::StandardItem {
+                label: fl!("tray_disconnect"),
+                enabled: self.connected,
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(SystemTrayMsg::Disconnect);
+                }),
+                ..Default::default()
+            }),
+            ksni::MenuItem::Separator,
+            ksni::MenuItem::Standard(ksni::menu::StandardItem {
+                label: fl!("tray_exit"),
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(SystemTrayMsg::Exit);
+                }),
+                ..Default::default()
+            }),
+        ]
+    }
 }
 
 impl SystemTray {
     pub fn new() -> anyhow::Result<(Self, SystemTrayStream)> {
-        let item_show = MenuItem::new(fl!("tray_show_window"), true, None);
-        let item_connect = MenuItem::new(fl!("tray_connect"), true, None);
-        let item_disconnect = MenuItem::new(fl!("tray_disconnect"), true, None);
-        let item_exit = MenuItem::new(fl!("tray_exit"), true, None);
-
-        let item_show_id = item_show.id().clone();
-        let item_connect_id = item_connect.id().clone();
-        let item_disconnect_id = item_disconnect.id().clone();
-        let item_exit_id = item_exit.id().clone();
-
-        let menu = Menu::with_items(&[
-            &item_show,
-            &item_connect,
-            &item_disconnect,
-            &PredefinedMenuItem::separator(),
-            &item_exit,
-        ])?;
-
-        let tray_icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
-            .with_tooltip("AndroidMic")
-            .with_icon(tray_icon!("icon")?)
-            .build()?;
-
-        // set up event channel
         let (sender, receiver) = mpsc::unbounded_channel();
 
-        let menu_sender = sender.clone();
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-            let _ = match event.id {
-                id if id == item_show_id => menu_sender.send(SystemTrayMsg::Show),
-                id if id == item_connect_id => menu_sender.send(SystemTrayMsg::Connect),
-                id if id == item_disconnect_id => menu_sender.send(SystemTrayMsg::Disconnect),
-                id if id == item_exit_id => menu_sender.send(SystemTrayMsg::Exit),
-                _ => return,
-            };
-        }));
+        let tray = AndroidMicTray {
+            sender,
+            status: fl!("state_disconnected"),
+            connected: false,
+        };
 
-        let tray_sender = sender.clone();
-        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-            if let TrayIconEvent::DoubleClick { .. } = event {
-                let _ = tray_sender.send(SystemTrayMsg::Show);
-            }
-        }));
+        let handle = tray.spawn()?;
 
         Ok((
-            Self {
-                tray_icon,
-                item_connect,
-                item_disconnect,
-            },
+            Self { handle },
             SystemTrayStream {
-                receiver: Arc::new(Mutex::new(receiver)),
+                receiver: Arc::new(tokio::sync::Mutex::new(receiver)),
             },
         ))
     }
 
     pub fn update_menu_state(&mut self, disconnected: bool, status: &str) {
-        // update menu item states
-        self.item_connect.set_enabled(disconnected);
-        self.item_disconnect.set_enabled(!disconnected);
-        let _ = self
-            .tray_icon
-            .set_tooltip(Some(format!("AndroidMic - {}", status)))
-            .map_err(|e| {
-                error!("failed to set tray icon tooltip: {e}");
-            });
+        self.handle.update(|tray| {
+            tray.status = status.to_string();
+            tray.connected = !disconnected;
+        });
     }
 }
 
@@ -106,6 +112,7 @@ impl SystemTrayStream {
         let receiver_arc = self.receiver.clone();
 
         stream::channel(1, |mut sender| async move {
+            use cosmic::iced::futures::SinkExt;
             loop {
                 let mut receiver = receiver_arc.lock().await;
                 if let Some(msg) = receiver.recv().await {

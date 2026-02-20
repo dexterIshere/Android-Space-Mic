@@ -124,7 +124,7 @@ impl StreamerTrait for AdbStreamer {
 
 impl Drop for AdbStreamer {
     fn drop(&mut self) {
-        tokio::task::spawn_blocking(|| async {
+        tokio::spawn(async {
             let devices = get_connected_devices().await.unwrap_or_default();
 
             for device_id in devices {

@@ -15,6 +15,7 @@ denoise = Réduction du bruit
 
 start_at_login = Démarrer à la connexion  
 auto_connect = Connexion automatique
+show_visualizer = Afficher le visualiseur
 theme = Thème
 
 main_window_title = AndroidMic  
@@ -24,3 +25,9 @@ mono = Mono
 stereo = Stéréo
 
 clear_logs = Supprimer les logs
+
+voice_effects = Effets Vocaux
+voice_preset = Preset
+voice_preset_none = Aucun
+voice_preset_space_marine = Space Marine
+audio_feedback = Retour Audio

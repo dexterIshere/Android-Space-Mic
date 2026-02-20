@@ -51,6 +51,7 @@ title_app = App
 start_at_login = Start at login
 start_minimized = Start minimized
 auto_connect = Auto connect
+show_visualizer = Show visualizer
 theme = Theme
 amplify = Amplify
 
@@ -72,3 +73,9 @@ mono = Mono
 stereo = Stereo
 
 clear_logs = Clear logs
+
+voice_effects = Voice Effects
+voice_preset = Preset
+voice_preset_none = None
+voice_preset_space_marine = Space Marine
+audio_feedback = Audio Feedback

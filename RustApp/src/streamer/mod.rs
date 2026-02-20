@@ -27,7 +27,7 @@ use crate::streamer::usb_streamer::UsbStreamer;
 pub use message::{AudioPacketMessage, AudioPacketMessageOrdered};
 pub use streamer_runner::{ConnectOption, StreamerCommand, StreamerMsg, sub};
 
-use crate::{audio::AudioProcessParams, config::AudioFormat};
+use crate::{audio::{AudioProcessParams, voice_effects::VoiceEffectProcessor}, config::AudioFormat};
 
 pub const DEFAULT_PC_PORT: u16 = 55555;
 
@@ -38,6 +38,7 @@ pub struct AudioStream {
     pub buff: Producer<u8>,
     pub audio_params: AudioProcessParams,
     pub is_window_visible: bool,
+    pub voice_effect_processor: Option<VoiceEffectProcessor>,
 }
 
 impl AudioStream {
@@ -50,6 +51,7 @@ impl AudioStream {
             buff,
             audio_params,
             is_window_visible,
+            voice_effect_processor: None,
         }
     }
 }

@@ -96,6 +96,7 @@ rubato = "0.16"
 fix-path-env = { git = "https://github.com/wiiznokes/fix-path-env-rs", rev = "8612a0d8590843dbe9c6326d26292963e6a97f2a" }
 env_logger = "0.11"
 nnnoiseless = "0.5"
+fundsp = "0.18"
 open = "5"
 speexdsp = { git = "https://github.com/wiiznokes/speexdsp-rs-fork", branch = "vendor", features = [
     "sys",
@@ -104,6 +105,7 @@ speexdsp = { git = "https://github.com/wiiznokes/speexdsp-rs-fork", branch = "ve
 fslock = "0.2"
 interprocess = { version = "2", features = ["tokio"] }
 async-stream = "0.3"
+ksni = { version = "0.3", features = ["tokio", "blocking"] }
 
 [build-dependencies]
 prost-build = "0.14"
@@ -114,9 +116,6 @@ mslnk = "0.1"
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winres = "0.1"
-
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-tray-icon = "0.21.1"
 
 # [patch."https://github.com/pop-os/libcosmic.git"]
 # libcosmic = { path = "../../libcosmic" }

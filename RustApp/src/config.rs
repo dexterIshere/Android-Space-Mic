@@ -39,6 +39,9 @@ pub struct Config {
     pub theme: AppTheme,
     pub amplify: bool,
     pub amplify_value: f32,
+    pub show_visualizer: bool,
+    pub voice_preset: VoicePreset,
+    pub audio_feedback: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, Values, PartialEq)]
@@ -55,6 +58,23 @@ impl Display for DenoiseKind {
             DenoiseKind::Speexdsp => "Speexdsp",
         };
 
+        write!(f, "{}", str)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Values, PartialEq)]
+pub enum VoicePreset {
+    #[default]
+    None,
+    SpaceMarine,
+}
+
+impl Display for VoicePreset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let str = match self {
+            VoicePreset::None => fl!("voice_preset_none"),
+            VoicePreset::SpaceMarine => fl!("voice_preset_space_marine"),
+        };
         write!(f, "{}", str)
     }
 }
@@ -84,6 +104,9 @@ impl Default for Config {
             speex_dereverb_enabled: false,
             speex_dereverb_level: 0.5,
             start_minimized: false,
+            show_visualizer: true,
+            voice_preset: Default::default(),
+            audio_feedback: true,
         }
     }
 }

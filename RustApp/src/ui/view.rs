@@ -19,7 +19,7 @@ use super::{
     message::{AppMsg, ConfigMsg},
 };
 use crate::{
-    config::{AppTheme, AudioFormat, ChannelCount, ConnectionMode, DenoiseKind, SampleRate},
+    config::{AppTheme, AudioFormat, ChannelCount, ConnectionMode, DenoiseKind, SampleRate, VoicePreset},
     fl,
     ui::message::MenuMsg,
     utils::APP,
@@ -38,7 +38,7 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .height(Length::Fill)
                 .spacing(50)
                 .push(logs(app))
-                .push(wave(app)),
+                .push_maybe(app.config.data().show_visualizer.then(|| wave(app))),
         )
         .push(
             column()
@@ -48,6 +48,7 @@ pub fn main_window(app: &AppState) -> Element<'_, AppMsg> {
                 .push(network_adapter(app))
                 .push(port(app))
                 .push(audio(app))
+                .push(voice_effects(app))
                 .push(vertical_space())
                 .push(connection_type(app)),
         )
@@ -127,6 +128,41 @@ fn audio(app: &AppState) -> Element<'_, AppMsg> {
                 ),
         )
         .push(button::text(fl!("settings")).on_press(AppMsg::ToggleSettingsWindow))
+        .into()
+}
+
+fn voice_effects(app: &AppState) -> Element<'_, AppMsg> {
+    let config = app.config.data();
+    column()
+        .spacing(10)
+        .align_x(Horizontal::Center)
+        .push(text::title4(fl!("voice_effects")))
+        .push(
+            row()
+                .width(Length::Fill)
+                .align_y(Vertical::Center)
+                .push(text(fl!("voice_preset")))
+                .push(horizontal_space())
+                .push(
+                    pick_list(
+                        VoicePreset::VALUES,
+                        Some(&config.voice_preset),
+                        |p| AppMsg::Config(ConfigMsg::VoicePreset(p)),
+                    )
+                    .width(Length::Shrink),
+                ),
+        )
+        .push(
+            row()
+                .width(Length::Fill)
+                .align_y(Vertical::Center)
+                .push(text(fl!("audio_feedback")))
+                .push(horizontal_space())
+                .push(
+                    toggler(config.audio_feedback)
+                        .on_toggle(|b| AppMsg::Config(ConfigMsg::AudioFeedback(b))),
+                ),
+        )
         .into()
 }
 
@@ -452,6 +488,28 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
             )
             .push(
                 settings::section()
+                    .title(fl!("voice_effects"))
+                    .add(
+                        row()
+                            .align_y(Vertical::Center)
+                            .push(text(fl!("voice_preset")))
+                            .push(horizontal_space())
+                            .push(pick_list(
+                                VoicePreset::VALUES,
+                                Some(&config.voice_preset),
+                                ConfigMsg::VoicePreset,
+                            )),
+                    )
+                    .add(
+                        row()
+                            .align_y(Vertical::Center)
+                            .push(text(fl!("audio_feedback")))
+                            .push(horizontal_space())
+                            .push(toggler(config.audio_feedback).on_toggle(ConfigMsg::AudioFeedback)),
+                    ),
+            )
+            .push(
+                settings::section()
                     .title(fl!("title_app"))
                     .add_maybe(if cfg!(target_os = "windows") {
                         Some(
@@ -483,6 +541,13 @@ pub fn settings_window(app: &AppState) -> Element<'_, ConfigMsg> {
                             .push(text(fl!("auto_connect")))
                             .push(horizontal_space())
                             .push(toggler(config.auto_connect).on_toggle(ConfigMsg::AutoConnect)),
+                    )
+                    .add(
+                        row()
+                            .align_y(Vertical::Center)
+                            .push(text(fl!("show_visualizer")))
+                            .push(horizontal_space())
+                            .push(toggler(config.show_visualizer).on_toggle(ConfigMsg::ShowVisualizer)),
                     )
                     .add(
                         row()

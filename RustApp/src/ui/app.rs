@@ -28,7 +28,6 @@ use super::{
     wave::AudioWave,
 };
 
-#[cfg(not(target_os = "linux"))]
 use super::tray::{SystemTray, SystemTrayMsg, SystemTrayStream};
 
 use crate::{
@@ -132,12 +131,11 @@ pub struct AppState {
     pub about_window: Option<CustomWindow>,
     pub logs: Vec<markdown::Item>,
     log_path: String,
-    #[cfg(not(target_os = "linux"))]
     pub system_tray: Option<SystemTray>,
-    #[cfg(not(target_os = "linux"))]
     pub system_tray_stream: Option<SystemTrayStream>,
     has_shown_minimize_notification: bool,
     launched_automatically: bool,
+    audio_feedback_loopback: Option<u32>,
 }
 
 pub struct CustomWindow {
@@ -246,12 +244,55 @@ impl AppState {
         self.audio_stream = None;
         self.audio_wave.clear();
 
-        #[cfg(not(target_os = "linux"))]
+        // Disable audio feedback loopback when disconnecting
+        self.update_audio_feedback_loopback(false);
+
         if let Some(system_tray) = self.system_tray.as_mut() {
             system_tray.update_menu_state(true, &fl!("state_disconnected"));
         }
 
         Task::none()
+    }
+
+    fn update_audio_feedback_loopback(&mut self, enabled: bool) {
+        if enabled {
+            // Create loopback from AndroidMic sink to default output
+            if self.audio_feedback_loopback.is_none() {
+                match std::process::Command::new("/usr/bin/pactl")
+                    .arg("load-module")
+                    .arg("module-loopback")
+                    .arg("source=AndroidMic.monitor")
+                    .arg("latency_msec=1")
+                    .output()
+                {
+                    Ok(output) => {
+                        if output.status.success() {
+                            if let Ok(id_str) = String::from_utf8(output.stdout) {
+                                if let Ok(id) = id_str.trim().parse::<u32>() {
+                                    self.audio_feedback_loopback = Some(id);
+                                    info!("Audio feedback loopback enabled (module {})", id);
+                                }
+                            }
+                        } else {
+                            let stderr = String::from_utf8_lossy(&output.stderr);
+                            warn!("Failed to create audio feedback loopback: {}", stderr);
+                        }
+                    }
+                    Err(e) => {
+                        warn!("Failed to run pactl: {e}");
+                    }
+                }
+            }
+        } else {
+            // Remove loopback
+            if let Some(module_id) = self.audio_feedback_loopback.take() {
+                let _ = std::process::Command::new("/usr/bin/pactl")
+                    .arg("unload-module")
+                    .arg(module_id.to_string())
+                    .output();
+                info!("Audio feedback loopback disabled");
+            }
+        }
     }
 
     fn open_main_window(&mut self) -> Task<AppMsg> {
@@ -356,7 +397,6 @@ impl Application for AppState {
         };
 
         // initialize system tray
-        #[cfg(not(target_os = "linux"))]
         let (system_tray, system_tray_stream) = match SystemTray::new() {
             Ok((mut tray, stream)) => {
                 tray.update_menu_state(true, &fl!("state_disconnected"));
@@ -389,12 +429,11 @@ impl Application for AppState {
             about_window: None,
             logs: Vec::new(),
             log_path: flags.log_path.clone(),
-            #[cfg(not(target_os = "linux"))]
             system_tray,
-            #[cfg(not(target_os = "linux"))]
             system_tray_stream,
             has_shown_minimize_notification: false,
             launched_automatically: flags.launched_automatically,
+            audio_feedback_loopback: None,
         };
 
         commands.push(
@@ -412,13 +451,9 @@ impl Application for AppState {
         info!("config path: {}", flags.config_path);
         info!("log path: {}", flags.log_path);
 
-        #[cfg(not(target_os = "linux"))]
         if !flags.launched_automatically || !app.config.data().start_minimized {
             commands.push(app.open_main_window());
         }
-
-        #[cfg(target_os = "linux")]
-        commands.push(app.open_main_window());
 
         match single_instance::stream() {
             Ok(stream) => {
@@ -472,7 +507,6 @@ impl Application for AppState {
                     }
                     self.audio_wave.clear();
 
-                    #[cfg(not(target_os = "linux"))]
                     if let Some(system_tray) = self.system_tray.as_mut() {
                         system_tray.update_menu_state(false, &fl!("state_listening"));
                     }
@@ -505,7 +539,11 @@ impl Application for AppState {
                         error!("{e}");
                     }
 
-                    #[cfg(not(target_os = "linux"))]
+                    // Enable audio feedback loopback if configured
+                    if self.config.data().audio_feedback {
+                        self.update_audio_feedback_loopback(true);
+                    }
+
                     if let Some(system_tray) = self.system_tray.as_mut() {
                         system_tray.update_menu_state(false, &fl!("state_connected"));
                     }
@@ -732,6 +770,18 @@ impl Application for AppState {
                 ConfigMsg::StartMinimized(start_minimized) => {
                     self.config.update(|s| s.start_minimized = start_minimized);
                 }
+                ConfigMsg::ShowVisualizer(show_visualizer) => {
+                    self.config.update(|s| s.show_visualizer = show_visualizer);
+                }
+                ConfigMsg::VoicePreset(voice_preset) => {
+                    self.config.update(|c| c.voice_preset = voice_preset);
+                    return self.update_audio_stream();
+                }
+                ConfigMsg::AudioFeedback(audio_feedback) => {
+                    self.config.update(|c| c.audio_feedback = audio_feedback);
+                    self.update_audio_feedback_loopback(audio_feedback);
+                    return self.update_audio_stream();
+                }
             },
             AppMsg::HideWindow => {
                 let mut effects = Vec::new();
@@ -795,7 +845,6 @@ impl Application for AppState {
                     error!("{e}");
                 }
             }
-            #[cfg(not(target_os = "linux"))]
             AppMsg::SystemTray(tray_msg) => match tray_msg {
                 SystemTrayMsg::Show => {
                     if let Some(main_window) = &self.main_window {
@@ -865,10 +914,8 @@ impl Application for AppState {
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        #[allow(unused_mut)]
         let mut subscriptions = vec![Subscription::run(|| streamer::sub().map(AppMsg::Streamer))];
 
-        #[cfg(not(target_os = "linux"))]
         if let Some(system_tray_stream) = &self.system_tray_stream {
             subscriptions.push(Subscription::run_with_id(
                 "system-tray",
@@ -893,11 +940,7 @@ impl Application for AppState {
         if let Some(window) = &self.main_window
             && window.window_id == id
         {
-            #[cfg(not(target_os = "linux"))]
             return Some(AppMsg::HideWindow);
-
-            #[cfg(target_os = "linux")]
-            return Some(AppMsg::Exit);
         }
 
         None

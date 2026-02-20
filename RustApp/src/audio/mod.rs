@@ -4,7 +4,7 @@ use cpal::traits::StreamTrait;
 use rtrb::Consumer;
 
 use crate::{
-    config::{AudioFormat, ChannelCount, Config, DenoiseKind, SampleRate},
+    config::{AudioFormat, ChannelCount, Config, DenoiseKind, SampleRate, VoicePreset},
     ui::app::{AppState, Stream},
 };
 
@@ -13,6 +13,7 @@ mod player;
 pub mod process;
 mod resampler;
 mod speexdsp;
+pub mod voice_effects;
 
 /// Audio processing parameters
 #[derive(Clone, Debug)]
@@ -27,6 +28,8 @@ pub struct AudioProcessParams {
     pub speex_agc_target: u32,
     pub speex_dereverb_enabled: bool,
     pub speex_dereverb_level: f32,
+    pub voice_preset: VoicePreset,
+    pub audio_feedback: bool,
 }
 
 impl AudioProcessParams {
@@ -42,6 +45,8 @@ impl AudioProcessParams {
             speex_agc_target: config.speex_agc_target,
             speex_dereverb_enabled: config.speex_dereverb_enabled,
             speex_dereverb_level: config.speex_dereverb_level,
+            voice_preset: config.voice_preset,
+            audio_feedback: config.audio_feedback,
         }
     }
 

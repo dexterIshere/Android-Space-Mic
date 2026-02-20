@@ -50,6 +50,7 @@ title_app = 应用程序
 
 start_at_login = 开机启动
 auto_connect = 自动连接
+show_visualizer = 显示可视化
 theme = 主题
 amplify = 放大
 
@@ -71,3 +72,9 @@ mono = 单声道
 stereo = 立体声
 
 clear_logs = 清空日志
+
+voice_effects = 语音效果
+voice_preset = 预设
+voice_preset_none = 无
+voice_preset_space_marine = 太空战士
+audio_feedback = 音频反馈

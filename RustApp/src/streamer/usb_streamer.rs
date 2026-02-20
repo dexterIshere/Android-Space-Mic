@@ -22,6 +22,8 @@ pub struct UsbStreamer {
     stream_config: AudioStream,
     state: UsbStreamerState,
     framed: Framed<UsbStream, LengthDelimitedCodec>,
+    /// Keep device handle for proper cleanup on drop
+    device: nusb::Device,
 }
 
 pub enum UsbStreamerState {
@@ -104,7 +106,7 @@ pub async fn new(stream_config: AudioStream) -> Result<UsbStreamer, ConnectError
         }
     }
 
-    let (info, iface, endpoints) = {
+    let (device, iface, endpoints) = {
         let info = loop {
             match nusb::list_devices()
                 .map_err(ConnectError::NoUsbDevice)?
@@ -141,15 +143,14 @@ pub async fn new(stream_config: AudioStream) -> Result<UsbStreamer, ConnectError
             .find_endpoints()
             .map_err(ConnectError::CantOpenUsbAccessoryEndpoint)?;
 
-        (info, iface, endpoints)
+        (device, iface, endpoints)
     };
 
     let read_endpoint = endpoints.endpoint_in();
     let write_endpoint = endpoints.endpoint_out();
 
     info!(
-        "USB device 0x{:X} opened, read endpoint: 0x{:X}, write endpoint: 0x{:X}",
-        info.device_address(),
+        "USB device opened, read endpoint: 0x{:X}, write endpoint: 0x{:X}",
         read_endpoint.address,
         write_endpoint.address
     );
@@ -166,6 +167,7 @@ pub async fn new(stream_config: AudioStream) -> Result<UsbStreamer, ConnectError
         framed,
         stream_config,
         state: UsbStreamerState::Listening,
+        device,
     };
 
     Ok(streamer)
@@ -217,6 +219,20 @@ impl StreamerTrait for UsbStreamer {
                 panic!("{}", e);
             }
             None => todo!(),
+        }
+    }
+}
+
+impl Drop for UsbStreamer {
+    fn drop(&mut self) {
+        info!("Cleaning up USB connection, resetting device to exit accessory mode");
+
+        // Reset the USB device to force the phone out of accessory mode
+        // This prevents udev event storms when the connection is not properly closed
+        if let Err(e) = self.device.reset() {
+            warn!("Failed to reset USB device: {}", e);
+        } else {
+            info!("USB device reset successfully");
         }
     }
 }

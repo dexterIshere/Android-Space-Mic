@@ -84,26 +84,8 @@ impl StreamerTrait for TcpStreamer {
                 let (mut stream, addr) =
                     listener.accept().await.map_err(ConnectError::CantAccept)?;
 
-                let mut buf1 = [0u8; CHECK_1.len()];
-
-                stream
-                    .read_exact(&mut buf1)
-                    .await
-                    .map_err(|e| ConnectError::HandShakeFailed("reading", e))?;
-
-                if buf1 != CHECK_1.as_bytes() {
-                    let s = String::from_utf8_lossy(&buf1);
-
-                    return Err(ConnectError::HandShakeFailed2(format!(
-                        "{} != {}",
-                        CHECK_1, s
-                    )));
-                }
-
-                stream
-                    .write_all(CHECK_2.as_bytes())
-                    .await
-                    .map_err(|e| ConnectError::HandShakeFailed("writing", e))?;
+                // Handshake disabled for compatibility with APK 2.2.3
+                // (handshake was added after 2.2.3 release)
 
                 info!("connection accepted, remote address: {}", addr);
 

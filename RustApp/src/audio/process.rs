@@ -4,8 +4,9 @@ use crate::{
     audio::{
         denoise_rnnoise::DENOISE_RNNOISE_SAMPLE_RATE,
         speexdsp::{SPEEXDSP_SAMPLE_RATE, process_speex_f32_stream},
+        voice_effects::process_voice_effects,
     },
-    config::{AudioFormat, DenoiseKind},
+    config::{AudioFormat, DenoiseKind, VoicePreset},
     streamer::{AudioPacketMessage, AudioStream},
 };
 
@@ -78,6 +79,16 @@ impl AudioStream {
             };
 
             buffer = process_speex_f32_stream(&prepared_buffer, config)?;
+        }
+
+        // Apply voice effects if a preset is selected
+        if config.voice_preset != VoicePreset::None {
+            process_voice_effects(
+                &mut buffer,
+                current_sample_rate,
+                &config.voice_preset,
+                &mut self.voice_effect_processor,
+            );
         }
 
         if let Some(amplify) = config.amplify {
